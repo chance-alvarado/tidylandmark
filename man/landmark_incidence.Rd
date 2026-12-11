@@ -2,63 +2,105 @@
 % Please edit documentation in R/landmark_incidence.R
 \name{landmark_incidence}
 \alias{landmark_incidence}
-\title{Estimate survival or cause-specific cumulative incidence at landmarks}
+\title{Estimate survival and cumulative incidence at landmarks}
 \usage{
 landmark_incidence(
   landmark_data,
   strata = NULL,
-  cause = NULL,
-  conf.level = 0.95
+  conf.level = 0.95,
+  conf.type = "log"
 )
 }
 \arguments{
-\item{landmark_data}{A table from \code{\link[=landmark_data]{landmark_data()}}, optionally augmented
-by \code{\link[=add_landmark_covariates]{add_landmark_covariates()}}.}
+\item{landmark_data}{A dataset created by \code{\link[=landmark_data]{landmark_data()}}, optionally
+supplemented with covariates using \code{\link[=add_landmark_covariates]{add_landmark_covariates()}}.}
 
-\item{strata}{Optional one-sided formula naming one categorical baseline or
-LOCF covariate, e.g. \code{~ sex}. Factors, character and logical vectors, and
-numeric covariates with at most two distinct finite values are supported.
-Rows with missing stratum values are omitted with a warning.}
+\item{strata}{Optional one-sided formula identifying a categorical variable
+used to divide subjects into groups, such as \code{~ sex} or \code{~ treatment}.
+Factors, character variables, logical variables, and numeric variables
+containing at most two distinct finite values are supported.
+Subjects with missing values for this variable are excluded from the
+corresponding landmark risk set, and a warning is issued.}
 
-\item{cause}{A positive event code from the source data. Supply a cause
-to estimate its Aalen-Johansen cumulative incidence with all other events
-competing. Omit it for Kaplan-Meier survival in single-event data.
-When multiple causes are configured, a cause must be specified even if
-only one is observed within the horizon.}
+\item{conf.level}{Confidence level for pointwise confidence intervals.
+The default is 0.95, corresponding to 95\% confidence intervals.}
 
-\item{conf.level}{Confidence level for pointwise intervals (default 0.95).}
+\item{conf.type}{Method used to calculate confidence intervals.
+This argument is passed directly to \code{\link[survival:survfit]{survival::survfit()}}.
+Available options are \code{"log"} (default), \code{"log-log"}, \code{"plain"},
+\code{"logit"}, \code{"arcsin"}, and \code{"none"}.
+Use \code{"none"} to omit confidence intervals.}
 }
 \value{
-A tibble with one row per distinct observed follow-up time in each
-nonempty group. \code{.landmark} identifies the risk set, \code{strata} (if requested)
-preserves the covariate values, and \code{time} is relative to the landmark.
+A tibble containing survival and cumulative-incidence estimates.
+Each row represents an observed follow-up time for a particular
+landmark, optional stratum, and outcome.
+
+The returned columns include:
 \itemize{
-\item \code{estimate_type} is \code{"survival"} or \code{"cumulative_incidence"}. \code{cause}
-gives the selected event code (\code{NA} for survival). \code{horizon} is the
-configured follow-up window (\code{NA} for unrestricted follow-up).
-\item \code{estimate} is the probability just after \code{time}. \code{conf.low} and
-\code{conf.high} are plain-scale pointwise limits from \code{\link[survival:survfit]{survival::survfit()}}.
-If a curve has no observed event of interest anywhere in its follow-up,
-both limits are \code{NA} throughout and \code{interval_status} is
-\code{"no_target_events"}. These curves trigger one combined warning. Other
-curves retain the fitted limits and have status \code{"fitted"}.
-\item \code{n.eligible} and \code{n.missing_strata} are landmark totals from the
-input, before excluding missing strata. \code{n.included} is the starting
-size of the particular curve. These counts repeat at each observed time.
-\item \code{n.risk} is the number at risk immediately before \code{time}.
-\code{n.event}, \code{n.competing}, and \code{n.censor} count events of interest,
-competing events, and censorings at that time, respectively.
+\item \code{.landmark}: Landmark time defining the risk set.
+\item \code{strata}: Group membership, when stratification is requested.
+\item \code{time}: Follow-up time measured from the landmark.
+\item \code{estimate_type}: Either \code{"survival"} or \code{"cumulative_incidence"}.
+\item \code{cause}: Event code for cumulative incidence; \code{NA} for survival.
+\item \code{estimate}: Estimated survival probability or cumulative incidence.
+\item \code{conf.low}: Lower pointwise confidence limit.
+\item \code{conf.high}: Upper pointwise confidence limit.
+\item \code{n.risk}: Number of subjects at risk immediately before the time.
+\item \code{n.event}: Number of events of interest occurring at the time.
+\item \code{n.competing}: Number of competing events occurring at the time.
+\item \code{n.censor}: Number of subjects censored at the time.
+\item \code{n.included}: Number of subjects initially included in the curve.
+\item \code{horizon}: Maximum follow-up duration, if configured.
+\item \code{interval_status}: Indicates whether confidence intervals were fitted,
+not requested, or omitted because no target events were observed.
 }
+
+Confidence intervals are omitted for curves without observed target
+events. A combined warning identifies these curves.
 }
 \description{
-Fit a separate nonparametric curve within each landmark risk set and,
-optionally, within each observed stratum. Follow-up starts at the landmark
-and uses the administrative censoring already applied by \code{\link[=landmark_data]{landmark_data()}}.
+Calculate nonparametric survival and cumulative-incidence estimates for
+subjects who remain eligible at each specified landmark time.
+}
+\details{
+A landmark is a particular time at which a group of eligible subjects is
+identified. Survival and cumulative incidence are then estimated using
+follow-up beginning at that landmark.
+
+The function can optionally divide subjects into groups according to a
+categorical characteristic, such as treatment assignment or sex.
+Separate estimates are calculated for each group at each landmark.
+
+Two types of estimates are returned:
+\itemize{
+\item Survival: The probability of remaining free of all configured events.
+\item Cumulative incidence: The probability of experiencing a particular event,
+accounting for the possibility of experiencing other competing events.
+}
+
+All configured event types are included automatically. There is no need
+to select a particular cause.
 }
 \examples{
-subjects <- data.frame(id = 1:6, day = c(1, 2, 3, 4, 5, 6),
-                       event = c(1, 2, 0, 1, 2, 0), arm = rep(c("A", "B"), 3))
+subjects <- data.frame(
+id = 1:6,
+day = c(1, 2, 3, 4, 5, 6),
+event = c(1, 2, 0, 1, 2, 0),
+arm = rep(c('A', 'B'), 3)
+)
+
 subjects |>
-  landmark_data(id, day, event, landmarks = c(0, 2), horizon = 3) |>
-  landmark_incidence(strata = ~ arm, cause = 2)
+landmark_data(
+id,
+day,
+event,
+landmarks = c(0, 2),
+horizon = 3
+) |>
+landmark_incidence(
+strata = ~ arm,
+conf.type = 'log-log'
+)
+
 }
