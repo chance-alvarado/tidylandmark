@@ -80,20 +80,12 @@ patients are included, with a sample shown below:
 head(pbcseq_visits)
 ```
 
-### Construct Landmark Risk Sets
-
-Data preparation for landmarking is first performed with the `landmark_data`
-function, which constructs the various landmark risk sets and included baseline
-covariates. 
+### Basic Example
 
 Here, we specify a landmark analysis setup where we aim to estimate from 
 landmarks at approximately one through five years post-enrollment. In this 
 example, we are interested in the six-month period after each landmark time and
 thus specify `horizon = 180`.
-
-A summary of the landmark analysis set-up is printed along with the output, 
-indicating the landmark times, number at risk at the landmark time, and the
-number censored or having events before the horizon, if specified.
 
 ```{r}
 # Construct landmark risk sets
@@ -105,29 +97,20 @@ lm_dat <- pbcseq_baseline |>
     landmarks = 365 * 1:5,
     horizon = 180
   )
+
+lm_dat |> 
+  head()
 ```
 
 ```{r}
-# Print summary of risk set specifications
-lm_dat
-```
-
-A `tidy` method is also available yielding a tibble containing landmark risk set
-summaries.
-
-```{r}
-# Pull risk set summaries as a tibble
+# Estimate survival/cumulative incidence
 lm_dat |>
-  tidy(show_proportion = TRUE)
+  landmark_incidence(conf.type = "log-log") |>
+  dplyr::filter(time == horizon) |>
+  dplyr::select(.landmark, time, estimate_type, cause, 
+                estimate, conf.low, conf.high) |> 
+  head()
 ```
-
-### Add Longitudinal Covariates
-
-`add_landmark_covariates()` attaches each patient's pre-landmark
-measurements from `pbcseq_visits` to every landmark risk set. Variables
-listed in `locf` use the last observation carried forward. Variables
-listed in `lme` use a subject-specific prediction from a linear
-mixed-effects model (`lme4::lmer()`), fitted separately at each landmark.
 
 ```{r}
 # Add longitudinal covariates to the landmark risk sets
@@ -140,19 +123,10 @@ lm_cov <- lm_dat |>
     lme = c(log_bili, albumin),
     lme_args = list(adjust = ~ age)
   )
+
+lm_cov |> 
+  head()
 ```
-
-```{r}
-# Inspect the risk sets
-lm_cov
-```
-
-### Fit the Landmark Models
-
-`fit_landmark()` fits a separate survival model at each landmark. Supply a one-sided survival formula; the outcome is built internally from each
-risk set's follow-up time and status. Here we model death (`cause = 2`).
-Because transplant is a competing event, the default Cox model estimates
-cause-specific hazard ratios.
 
 ```{r}
 # Fit a cause-specific Cox model at every landmark
@@ -165,46 +139,20 @@ fit <- lm_cov |>
 fit
 ```
 
-`tidy()` returns one row per landmark and term, with the number of
-events behind each estimate and the `origin` of each term (baseline,
-LOCF or LME). Landmarks that could not be estimated keep a row with
-their status, so they don't silently drop out of the results.
-
-```{r}
-# Hazard ratios with 95% confidence intervals
-fit |>
-  tidy(exponentiate = TRUE, conf.int = TRUE) |>
-  dplyr::select(.landmark, term, estimate, 
-                conf.low, conf.high, origin, n_event) |> 
-  head()
-```
-
-Fine-Gray subdistribution hazard models use `model = "finegray"`, and `summary()` is a shortcut for the exponentiated `tidy()` output. The native `survival::coxph()` fit for each landmark is kept in `fit$models`.
-
 ```{r}
 # Fine-Gray model for death, with transplant as a competing event
 lm_cov |>
   fit_landmark(~ age + log_bili + albumin + edema, 
                model = "finegray", cause = 2) |>
   summary() |>
-  dplyr::select(.landmark, term, estimate, conf.low, conf.high, .fit_status) |> 
   head()
 ```
 
-### Estimate Landmark Survival and Cumulative Incidence
+## Main Functions
 
-`landmark_incidence()` estimates a curve for each landmark risk set.
-With `cause = 2`, it uses the Aalen–Johansen estimator for death,
-with transplant treated as a competing event. The example below shows
-the estimated probability of death within 180 days after each landmark,
-with pointwise 95% confidence intervals.
+- `landmark_data()` builds the landmark data-frame from a supplied data-frame
+- `landmark_incidence()` computes the survival and cumulative incidence estimates 
+- `add_landmark_covariates()` adds columns for every user-selected longitudinal covariate to the landmark data-frame, either by LOCF or LME
+- `fit_landmark()` fits survival models to each landmark
+- `bootstrap_landmark()` bootstraps the entire landmark procedure to correct two-stage uncertainty when using the LME approach in `add_landmark_covariates()`
 
-```{r}
-lm_dat |>
-  landmark_incidence(cause = 2) |>
-  dplyr::filter(time == horizon) |>
-  dplyr::select(.landmark, time, estimate, conf.low, conf.high)
-```
-
-For a single-event outcome, omit `cause` to estimate the Kaplan–Meier
-survival.

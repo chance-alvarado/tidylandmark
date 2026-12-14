@@ -85,21 +85,12 @@ head(pbcseq_visits)
 #> 6    10.6     3
 ```
 
-### Construct Landmark Risk Sets
-
-Data preparation for landmarking is first performed with the
-`landmark_data` function, which constructs the various landmark risk
-sets and included baseline covariates.
+### Basic Example
 
 Here, we specify a landmark analysis setup where we aim to estimate from
 landmarks at approximately one through five years post-enrollment. In
 this example, we are interested in the six-month period after each
 landmark time and thus specify `horizon = 180`.
-
-A summary of the landmark analysis set-up is printed along with the
-output, indicating the landmark times, number at risk at the landmark
-time, and the number censored or having events before the horizon, if
-specified.
 
 ``` r
 # Construct landmark risk sets
@@ -111,63 +102,47 @@ lm_dat <- pbcseq_baseline |>
     landmarks = 365 * 1:5,
     horizon = 180
   )
-```
 
-``` r
-# Print summary of risk set specifications
-lm_dat
-#> <landmark_tbl> 5 landmark(s): 365, 730, 1095, 1460, 1825
+lm_dat |> 
+  head()
+#> <landmark_tbl> 1 landmark(s): 365
 #> Horizon: 180 (relative to each landmark)
-#> Subjects: 290 at risk in current rows (312 in source data)
+#> Subjects: 6 at risk in current rows (312 in source data)
 #> Source columns: id = id, time = futime, status = status
 #>  landmark n_at_risk n_censored n_event_1 n_event_2
-#>       365       290        285         1         4
-#>       730       278        260         4        14
-#>      1095       245        237         0         8
-#>      1460       225        218         2         5
-#>      1825       202        194         3         5
+#>       365         6          5         0         1
 #> 
-#> # A tibble: 1,240 × 8
-#>      .id .landmark .time .status .horizon   trt   age sex  
-#>    <int>     <dbl> <dbl>   <int>    <dbl> <int> <dbl> <fct>
-#>  1     1       365    35       2      180     1  58.8 f    
-#>  2     2       365   180       0      180     1  56.4 f    
-#>  3     3       365   180       0      180     1  70.1 m    
-#>  4     4       365   180       0      180     1  54.7 f    
-#>  5     5       365   180       0      180     0  38.1 f    
-#>  6     6       365   180       0      180     0  66.3 f    
-#>  7     7       365   180       0      180     0  55.5 f    
-#>  8     8       365   180       0      180     0  53.1 f    
-#>  9     9       365   180       0      180     1  42.5 f    
-#> 10    11       365   180       0      180     0  53.7 f    
-#> # ℹ 1,230 more rows
+#> # A tibble: 6 × 8
+#>     .id .landmark .time .status .horizon   trt   age sex  
+#>   <int>     <dbl> <dbl>   <int>    <dbl> <int> <dbl> <fct>
+#> 1     1       365    35       2      180     1  58.8 f    
+#> 2     2       365   180       0      180     1  56.4 f    
+#> 3     3       365   180       0      180     1  70.1 m    
+#> 4     4       365   180       0      180     1  54.7 f    
+#> 5     5       365   180       0      180     0  38.1 f    
+#> 6     6       365   180       0      180     0  66.3 f
 ```
-
-A `tidy` method is also available yielding a tibble containing landmark
-risk set summaries.
 
 ``` r
-# Pull risk set summaries as a tibble
+# Estimate survival/cumulative incidence
 lm_dat |>
-  tidy(show_proportion = TRUE)
-#> # A tibble: 5 × 6
-#>   landmark prop_at_risk n_at_risk n_censored n_event_1 n_event_2
-#>      <dbl>        <dbl>     <int>      <int>     <int>     <int>
-#> 1      365        0.929       290        285         1         4
-#> 2      730        0.891       278        260         4        14
-#> 3     1095        0.785       245        237         0         8
-#> 4     1460        0.721       225        218         2         5
-#> 5     1825        0.647       202        194         3         5
+  landmark_incidence(conf.type = "log-log") |>
+  dplyr::filter(time == horizon) |>
+  dplyr::select(.landmark, time, estimate_type, cause, 
+                estimate, conf.low, conf.high) |> 
+  head()
+#> Warning: No target events observed for 1 curve. Confidence limits omitted.
+#> ℹ landmark 1095, cause 1 event (n = 245)
+#> # A tibble: 6 × 7
+#>   .landmark  time estimate_type        cause estimate conf.low conf.high
+#>       <dbl> <dbl> <chr>                <int>    <dbl>    <dbl>     <dbl>
+#> 1       365   180 survival                NA  0.983   0.959       0.993 
+#> 2       365   180 cumulative_incidence     1  0.00345 0.000333    0.0180
+#> 3       365   180 cumulative_incidence     2  0.0138  0.00463     0.0329
+#> 4       730   180 survival                NA  0.935   0.899       0.959 
+#> 5       730   180 cumulative_incidence     1  0.0144  0.00482     0.0343
+#> 6       730   180 cumulative_incidence     2  0.0504  0.0289      0.0805
 ```
-
-### Add Longitudinal Covariates
-
-`add_landmark_covariates()` attaches each patient’s pre-landmark
-measurements from `pbcseq_visits` to every landmark risk set. Variables
-listed in `locf` use the last observation carried forward. Variables
-listed in `lme` use a subject-specific prediction from a linear
-mixed-effects model (`lme4::lmer()`), fitted separately at each
-landmark.
 
 ``` r
 # Add longitudinal covariates to the landmark risk sets
@@ -181,47 +156,28 @@ lm_cov <- lm_dat |>
     lme_args = list(adjust = ~ age)
   )
 #> ℹ Ignored 32 rows of `longitudinal_data` whose `id` is not in `landmark_data`.
-```
 
-``` r
-# Inspect the risk sets
-lm_cov
-#> <landmark_tbl> 5 landmark(s): 365, 730, 1095, 1460, 1825
+lm_cov |> 
+  head()
+#> <landmark_tbl> 1 landmark(s): 365
 #> Horizon: 180 (relative to each landmark)
-#> Subjects: 290 at risk in current rows (312 in source data)
+#> Subjects: 6 at risk in current rows (312 in source data)
 #> Source columns: id = id, time = futime, status = status
 #> Derived covariates: ascites (LOCF), edema (LOCF), log_bili (LME, adjusted ~age), albumin (LME, adjusted ~age)
 #>  landmark n_at_risk n_censored n_event_1 n_event_2
-#>       365       290        285         1         4
-#>       730       278        260         4        14
-#>      1095       245        237         0         8
-#>      1460       225        218         2         5
-#>      1825       202        194         3         5
+#>       365         6          5         0         1
 #> 
-#> # A tibble: 1,240 × 12
-#>      .id .landmark .time .status .horizon   trt   age sex   ascites edema
-#>    <int>     <dbl> <dbl>   <int>    <dbl> <int> <dbl> <fct>   <int> <dbl>
-#>  1     1       365    35       2      180     1  58.8 f           1   1  
-#>  2     2       365   180       0      180     1  56.4 f           0   0  
-#>  3     3       365   180       0      180     1  70.1 m           0   0.5
-#>  4     4       365   180       0      180     1  54.7 f           0   0.5
-#>  5     5       365   180       0      180     0  38.1 f           0   0  
-#>  6     6       365   180       0      180     0  66.3 f           0   0  
-#>  7     7       365   180       0      180     0  55.5 f           0   0  
-#>  8     8       365   180       0      180     0  53.1 f           0   0  
-#>  9     9       365   180       0      180     1  42.5 f           0   0  
-#> 10    11       365   180       0      180     0  53.7 f           0   0  
-#> # ℹ 1,230 more rows
+#> # A tibble: 6 × 12
+#>     .id .landmark .time .status .horizon   trt   age sex   ascites edema
+#>   <int>     <dbl> <dbl>   <int>    <dbl> <int> <dbl> <fct>   <int> <dbl>
+#> 1     1       365    35       2      180     1  58.8 f           1   1  
+#> 2     2       365   180       0      180     1  56.4 f           0   0  
+#> 3     3       365   180       0      180     1  70.1 m           0   0.5
+#> 4     4       365   180       0      180     1  54.7 f           0   0.5
+#> 5     5       365   180       0      180     0  38.1 f           0   0  
+#> 6     6       365   180       0      180     0  66.3 f           0   0  
 #> # ℹ 2 more variables: log_bili <dbl>, albumin <dbl>
 ```
-
-### Fit the Landmark Models
-
-`fit_landmark()` fits a separate survival model at each landmark. Supply
-a one-sided survival formula; the outcome is built internally from each
-risk set’s follow-up time and status. Here we model death (`cause = 2`).
-Because transplant is a competing event, the default Cox model estimates
-cause-specific hazard ratios.
 
 ``` r
 # Fit a cause-specific Cox model at every landmark
@@ -246,83 +202,45 @@ fit
 #> Use tidy() for coefficients and summary() for hazard ratios.
 ```
 
-`tidy()` returns one row per landmark and term, with the number of
-events behind each estimate and the `origin` of each term (baseline,
-LOCF or LME). Landmarks that could not be estimated keep a row with
-their status, so they don’t silently drop out of the results.
-
-``` r
-# Hazard ratios with 95% confidence intervals
-fit |>
-  tidy(exponentiate = TRUE, conf.int = TRUE) |>
-  dplyr::select(.landmark, term, estimate, 
-                conf.low, conf.high, origin, n_event) |> 
-  head()
-#> ℹ Standard errors treat LME-derived covariates as known, so they understate
-#>   uncertainty.
-#>   Use `bootstrap_landmark()` for intervals that account for this.
-#> This message is displayed once per session.
-#> # A tibble: 6 × 7
-#>   .landmark term     estimate conf.low conf.high origin   n_event
-#>       <dbl> <chr>       <dbl>    <dbl>     <dbl> <chr>      <int>
-#> 1       365 age         1.07  0.971         1.18 baseline       4
-#> 2       365 log_bili    1.63  0.557         4.79 lme            4
-#> 3       365 albumin     0.128 0.000182     90.0  lme            4
-#> 4       365 edema      12.4   0.731       209.   locf           4
-#> 5       730 age         1.06  0.999         1.11 baseline      14
-#> 6       730 log_bili    3.67  1.98          6.80 lme           14
-```
-
-Fine-Gray subdistribution hazard models use `model = "finegray"`, and
-`summary()` is a shortcut for the exponentiated `tidy()` output. The
-native `survival::coxph()` fit for each landmark is kept in
-`fit$models`.
-
 ``` r
 # Fine-Gray model for death, with transplant as a competing event
 lm_cov |>
   fit_landmark(~ age + log_bili + albumin + edema, 
                model = "finegray", cause = 2) |>
   summary() |>
-  dplyr::select(.landmark, term, estimate, conf.low, conf.high, .fit_status) |> 
   head()
 #> Warning: 1 of 5 landmark models did not fit cleanly.
 #> • Landmark 1095 (warning): no competing events: estimates equal the Cox model
 #> ℹ Unestimable and failed landmarks have no estimates. See `$model_info` for
 #>   details.
-#> # A tibble: 6 × 6
-#>   .landmark term     estimate conf.low conf.high .fit_status
-#>       <dbl> <chr>       <dbl>    <dbl>     <dbl> <chr>      
-#> 1       365 age         1.07  0.974         1.17 ok         
-#> 2       365 log_bili    1.63  0.910         2.93 ok         
-#> 3       365 albumin     0.128 0.000370     44.3  ok         
-#> 4       365 edema      12.4   0.514       297.   ok         
-#> 5       730 age         1.06  0.995         1.12 ok         
-#> 6       730 log_bili    3.67  2.08          6.48 ok
+#> ℹ Standard errors treat LME-derived covariates as known, so they understate
+#>   uncertainty.
+#>   Use `bootstrap_landmark()` for intervals that account for this.
+#> This message is displayed once per session.
+#> # A tibble: 6 × 17
+#>   .landmark term  estimate std.error statistic p.value conf.low conf.high origin
+#>       <dbl> <chr>    <dbl>     <dbl>     <dbl>   <dbl>    <dbl>     <dbl> <chr> 
+#> 1       365 age      1.07     0.0474     1.41  1.59e-1 0.974         1.17 basel…
+#> 2       365 log_…    1.63     0.298      1.64  1.00e-1 0.910         2.93 lme   
+#> 3       365 albu…    0.128    2.98      -0.689 4.91e-1 0.000370     44.3  lme   
+#> 4       365 edema   12.4      1.62       1.55  1.21e-1 0.514       297.   locf  
+#> 5       730 age      1.06     0.0303     1.80  7.24e-2 0.995         1.12 basel…
+#> 6       730 log_…    3.67     0.290      4.49  7.21e-6 2.08          6.48 lme   
+#> # ℹ 8 more variables: n_eligible <int>, n_model <int>, n_event <int>,
+#> #   n_competing <int>, .model <chr>, .cause <int>, .fit_status <chr>,
+#> #   .message <chr>
 ```
 
-### Estimate Landmark Survival and Cumulative Incidence
+## Main Functions
 
-`landmark_incidence()` estimates a curve for each landmark risk set.
-With `cause = 2`, it uses the Aalen–Johansen estimator for death, with
-transplant treated as a competing event. The example below shows the
-estimated probability of death within 180 days after each landmark, with
-point-wise 95% confidence intervals.
-
-``` r
-lm_dat |>
-  landmark_incidence(cause = 2) |>
-  dplyr::filter(time == horizon) |>
-  dplyr::select(.landmark, time, estimate, conf.low, conf.high)
-#> # A tibble: 5 × 5
-#>   .landmark  time estimate conf.low conf.high
-#>       <dbl> <dbl>    <dbl>    <dbl>     <dbl>
-#> 1       365   180   0.0138 0.000370    0.0272
-#> 2       730   180   0.0504 0.0247      0.0761
-#> 3      1095   180   0.0327 0.0104      0.0549
-#> 4      1460   180   0.0223 0.00298     0.0417
-#> 5      1825   180   0.0249 0.00334     0.0464
-```
-
-For a single-event outcome, omit `cause` to estimate Kaplan–Meier
-survival.
+- `landmark_data()` builds the landmark data-frame from a supplied
+  data-frame
+- `landmark_incidence()` computes the survival and cumulative incidence
+  estimates
+- `add_landmark_covariates()` adds columns for every user-selected
+  longitudinal covariate to the landmark data-frame, either by LOCF or
+  LME
+- `fit_landmark()` fits survival models to each landmark
+- `bootstrap_landmark()` bootstraps the entire landmark procedure to
+  correct two-stage uncertainty when using the LME approach in
+  `add_landmark_covariates()`

@@ -24,7 +24,9 @@ Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Suggests:
-    cmprsk, 
+    cmprsk,
+    knitr,
+    rmarkdown,
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 URL: https://thatoneguy006.github.io/tidylandmark/, https://github.com/thatoneguy006/tidylandmark
@@ -42,3 +44,4 @@ Imports:
     tibble (>= 3.2.0),
     tidyselect (>= 1.2.0)
 LazyData: true
+VignetteBuilder: knitr
