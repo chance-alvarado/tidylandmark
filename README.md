@@ -260,7 +260,7 @@ fit |>
   head()
 #> ℹ Standard errors treat LME-derived covariates as known, so they understate
 #>   uncertainty.
-#>   Bootstrap intervals that account for this are planned for a future release.
+#>   Use `bootstrap_landmark()` for intervals that account for this.
 #> This message is displayed once per session.
 #> # A tibble: 6 × 7
 #>   .landmark term     estimate conf.low conf.high origin   n_event
@@ -300,3 +300,29 @@ lm_cov |>
 #> 5       730 age         1.06  0.995         1.12 ok         
 #> 6       730 log_bili    3.67  2.08          6.48 ok
 ```
+
+### Estimate Landmark Survival and Cumulative Incidence
+
+`landmark_incidence()` estimates a curve for each landmark risk set.
+With `cause = 2`, it uses the Aalen–Johansen estimator for death, with
+transplant treated as a competing event. The example below shows the
+estimated probability of death within 180 days after each landmark, with
+point-wise 95% confidence intervals.
+
+``` r
+lm_dat |>
+  landmark_incidence(cause = 2) |>
+  dplyr::filter(time == horizon) |>
+  dplyr::select(.landmark, time, estimate, conf.low, conf.high)
+#> # A tibble: 5 × 5
+#>   .landmark  time estimate conf.low conf.high
+#>       <dbl> <dbl>    <dbl>    <dbl>     <dbl>
+#> 1       365   180   0.0138 0.000370    0.0272
+#> 2       730   180   0.0504 0.0247      0.0761
+#> 3      1095   180   0.0327 0.0104      0.0549
+#> 4      1460   180   0.0223 0.00298     0.0417
+#> 5      1825   180   0.0249 0.00334     0.0464
+```
+
+For a single-event outcome, omit `cause` to estimate Kaplan–Meier
+survival.

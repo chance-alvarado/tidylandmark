@@ -190,3 +190,21 @@ lm_cov |>
   dplyr::select(.landmark, term, estimate, conf.low, conf.high, .fit_status) |> 
   head()
 ```
+
+### Estimate Landmark Survival and Cumulative Incidence
+
+`landmark_incidence()` estimates a curve for each landmark risk set.
+With `cause = 2`, it uses the Aalen–Johansen estimator for death,
+with transplant treated as a competing event. The example below shows
+the estimated probability of death within 180 days after each landmark,
+with pointwise 95% confidence intervals.
+
+```{r}
+lm_dat |>
+  landmark_incidence(cause = 2) |>
+  dplyr::filter(time == horizon) |>
+  dplyr::select(.landmark, time, estimate, conf.low, conf.high)
+```
+
+For a single-event outcome, omit `cause` to estimate the Kaplan–Meier
+survival.
